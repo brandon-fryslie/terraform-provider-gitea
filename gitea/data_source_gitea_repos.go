@@ -100,6 +100,12 @@ func dataSourceGiteaRepos() *schema.Resource {
 				Default:     50,
 				ForceNew:    true,
 				Description: "Page size for the underlying SearchRepos API. Pagination is handled internally.",
+				ValidateFunc: func(v interface{}, key string) (ws []string, es []error) {
+					if v.(int) < 1 {
+						es = append(es, fmt.Errorf("%s must be >= 1", key))
+					}
+					return
+				},
 			},
 			"repos": {
 				Type:     schema.TypeList,
@@ -156,6 +162,11 @@ func dataSourceGiteaReposRead(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
+	// [LAW:dataflow-not-control-flow] sort by FullName so the TypeList output
+	// is a deterministic function of the filter set — server-side sort drift
+	// or repo-update timestamps must not perturb terraform plans.
+	sort.Slice(all, func(i, j int) bool { return all[i].FullName < all[j].FullName })
+
 	repos := make([]map[string]interface{}, 0, len(all))
 	fullNames := make([]string, 0, len(all))
 	for _, r := range all {
@@ -192,7 +203,7 @@ func buildSearchRepoOptions(client *gitea.Client, d *schema.ResourceData) (gitea
 	opts.IsPrivate = triStateToBoolPtr(d.Get("private").(string))
 	opts.IsArchived = triStateToBoolPtr(d.Get("archived").(string))
 
-	if owner := strings.TrimSpace(d.Get("owner").(string)); owner != "" {
+	if owner := strings.ToLower(strings.TrimSpace(d.Get("owner").(string))); owner != "" {
 		uid, err := resolveOwnerID(client, owner)
 		if err != nil {
 			return opts, fmt.Errorf("resolving owner %q: %w", owner, err)

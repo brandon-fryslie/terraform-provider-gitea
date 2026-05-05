@@ -3,23 +3,33 @@ package gitea
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 func TestAccDataSourceGiteaRepos_basic(t *testing.T) {
+	// Randomize fixture names so concurrent runs and retries after a failed
+	// cleanup don't collide on the Gitea instance. Gitea lowercases
+	// usernames, so the comparison target uses the lowercased form.
+	suffix := acctest.RandString(8)
+	username := strings.ToLower("repos_ds_test_user_" + suffix)
+	repoName := "repos-ds-test-" + suffix
+	wantFullName := username + "/" + repoName
+
 	resource.Test(t, resource.TestCase{
 		PreCheck:  func() { testAccPreCheck(t) },
 		Providers: testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceGiteaReposConfig(),
+				Config: testAccDataSourceGiteaReposConfig(username, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					testAccDataSourceGiteaReposContains(
 						"data.gitea_repos.by_owner",
-						"repos_data_source_test_user/repos-ds-test",
+						wantFullName,
 					),
 					resource.TestCheckResourceAttrSet("data.gitea_repos.by_owner", "id"),
 					resource.TestCheckResourceAttrSet("data.gitea_repos.by_owner", "full_names.#"),
@@ -62,21 +72,18 @@ func testAccDataSourceGiteaReposContains(src, wantFullName string) resource.Test
 	}
 }
 
-func testAccDataSourceGiteaReposConfig() string {
-	// The data source reads from the same Gitea instance that the provider
-	// is pointed at. We materialize a known user + repo first so the
-	// assertion has something deterministic to find.
-	return `
+func testAccDataSourceGiteaReposConfig(username, repoName string) string {
+	return fmt.Sprintf(`
 resource "gitea_user" "owner" {
-  username   = "repos_data_source_test_user"
-  login_name = "repos_data_source_test_user"
+  username   = "%[1]s"
+  login_name = "%[1]s"
   password   = "Geheim1!"
-  email      = "repos_data_source_test_user@user.dev"
+  email      = "%[1]s@user.dev"
 }
 
 resource "gitea_repository" "fixture" {
   username     = gitea_user.owner.username
-  name         = "repos-ds-test"
+  name         = "%[2]s"
   private      = true
   issue_labels = "Default"
   license      = "MIT"
@@ -88,5 +95,5 @@ data "gitea_repos" "by_owner" {
 
   depends_on = [gitea_repository.fixture]
 }
-`
+`, username, repoName)
 }
