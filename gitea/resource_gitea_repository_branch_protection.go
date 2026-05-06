@@ -1,7 +1,10 @@
 package gitea
 
 import (
+	"context"
+	"fmt"
 	"log"
+	"strings"
 
 	"code.gitea.io/sdk/gitea"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -275,7 +278,25 @@ func resourceGiteaRepositoryBranchProtection() *schema.Resource {
 		Create: resourceRepositoryBranchProtectionCreate,
 		Update: resourceRepositoryBranchProtectionUpdate,
 		Delete: resourceRepositoryBranchProtectionDelete,
-		// TODO: importer ?
+		Importer: &schema.ResourceImporter{
+			StateContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
+				parts := strings.SplitN(d.Id(), "/", 3)
+				if len(parts) != 3 {
+					return nil, fmt.Errorf("unexpected ID format (%q), expected <username>/<repo>/<rule_name>", d.Id())
+				}
+				if err := d.Set("username", parts[0]); err != nil {
+					return nil, err
+				}
+				if err := d.Set("name", parts[1]); err != nil {
+					return nil, err
+				}
+				if err := d.Set("rule_name", parts[2]); err != nil {
+					return nil, err
+				}
+				d.SetId(parts[2])
+				return []*schema.ResourceData{d}, nil
+			},
+		},
 		Schema: map[string]*schema.Schema{
 			"username": {
 				Type:        schema.TypeString,
