@@ -280,13 +280,20 @@ func resourceGiteaRepositoryBranchProtection() *schema.Resource {
 		Delete: resourceRepositoryBranchProtectionDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
-				parts := strings.Split(d.Id(), "/")
+				parts := strings.SplitN(d.Id(), "/", 3)
 				if len(parts) != 3 {
 					return nil, fmt.Errorf("unexpected ID format (%q), expected <username>/<repo>/<rule_name>", d.Id())
 				}
-				d.Set("username", parts[0])
-				d.Set("name", parts[1])
-				d.Set("rule_name", parts[2])
+				if err := d.Set("username", parts[0]); err != nil {
+					return nil, err
+				}
+				if err := d.Set("name", parts[1]); err != nil {
+					return nil, err
+				}
+				if err := d.Set("rule_name", parts[2]); err != nil {
+					return nil, err
+				}
+				d.SetId(parts[2])
 				return []*schema.ResourceData{d}, nil
 			},
 		},
